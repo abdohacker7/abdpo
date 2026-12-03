@@ -1,4 +1,4 @@
-name: Pure RDP via Tailscale (No External Actions)
+name: Pure RDP via Tailscale (Fixed)
 on: workflow_dispatch
 
 jobs:
@@ -19,7 +19,10 @@ jobs:
           
       - name: Connect to Tailscale and Get IP
         run: |
-          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey ${{ secrets.TAILSCALE_AUTH_KEY }} --hostname github-rdp
+          # استخدام علامة = و إضافة --unattended للعمل بدون واجهة رسومية
+          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=github-rdp --unattended
+          Write-Host "Waiting for Tailscale to connect..."
+          Start-Sleep -Seconds 10
           & "C:\Program Files\Tailscale\tailscale.exe" ip -4
           Write-Host "RDP Username: runneradmin"
           Write-Host "RDP Password: WindowsRDP#2025"
