@@ -1,44 +1,92 @@
-name: Pure RDP via Tailscale (Fixed Firewall)
-on: workflow_dispatch
+# Put this file at: .github/workflows/vpn.yml  (in a PRIVATE repository)
+# Run it from: Actions tab -> "VPN tunnel" -> Run workflow
+name: VPN tunnel
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Hours to keep the tunnel alive (max 5.5)"
+        default: "5"
 
 jobs:
-  rdp:
-    runs-on: windows-latest
-    timeout-minutes: 360
+  vpn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      HOURS: ${{ github.event.inputs.hours }}
+      # Optional: set these two repository secrets to receive the link on Telegram
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
-      - name: Configure Core RDP Settings
+      - name: Download Xray and cloudflared
         run: |
-          # تفعيل RDP
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0 -Force
-          # تعطيل NLA (قد يمنع الاتصال من بعض العملاء)
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 0 -Force
-          
-          # حذف أي قاعدة قديمة لتفادي التكرار
-          netsh advfirewall firewall delete rule name="RDP-Tailscale"
-          # إضافة قاعدة جديدة تسمح صراحة بمنفذ 3389
-          netsh advfirewall firewall add rule name="RDP-Tailscale" dir=in action=allow protocol=TCP localport=3389
-          
-          # إعادة تشغيل خدمة RDP لتطبيق التغييرات فوراً
-          Restart-Service -Name TermService -Force
+          curl -sSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          unzip -q xray.zip xray
+          curl -sSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x xray cloudflared
 
-      - name: Set Password for runneradmin
+      - name: Write Xray config
         run: |
-          net user runneradmin 'WindowsRDP#2025'
+          UUID=$(cat /proc/sys/kernel/random/uuid)
+          echo "UUID=$UUID" >> "$GITHUB_ENV"
+          cat > config.json <<EOF
+          {
+            "inbounds": [{
+              "listen": "127.0.0.1",
+              "port": 8080,
+              "protocol": "vless",
+              "settings": {
+                "clients": [{ "id": "$UUID" }],
+                "decryption": "none"
+              },
+              "streamSettings": {
+                "network": "ws",
+                "security": "none",
+                "wsSettings": { "path": "/ws" }
+              }
+            }],
+            "outbounds": [{ "protocol": "freedom" }]
+          }
+          EOF
 
-      - name: Install Tailscale
+      - name: Start tunnel and keep alive
         run: |
-          $tsUrl = "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe"
-          $installerPath = "$env:TEMP\tailscale-setup.exe"
-          Invoke-WebRequest -Uri $tsUrl -OutFile $installerPath
-          Start-Process -FilePath $installerPath -ArgumentList "/quiet" -Wait
+          nohup ./xray run -c config.json > xray.log 2>&1 &
+          sleep 2
 
-      - name: Connect to Tailscale and Get IP
-        run: |
-          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=github-rdp --unattended
-          Start-Sleep -Seconds 10
-          & "C:\Program Files\Tailscale\tailscale.exe" ip -4
-          Write-Host "RDP Username: runneradmin"
-          Write-Host "RDP Password: WindowsRDP#2025"
+          start_tunnel() {
+            : > cf.log
+            nohup ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate > cf.log 2>&1 &
+            URL=""
+            for i in $(seq 1 40); do
+              URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1 || true)
+              [ -n "$URL" ] && break
+              sleep 2
+            done
+            if [ -z "$URL" ]; then
+              echo "Tunnel URL not found"; cat cf.log; return 1
+            fi
+            HOST=${URL#https://}
+            LINK="vless://${UUID}@${HOST}:443?type=ws&security=tls&path=%2Fws&host=${HOST}&sni=${HOST}&fp=chrome&encryption=none#GH-CF"
+            echo "=================== VLESS LINK ==================="
+            echo "$LINK"
+            echo "=================================================="
+            if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
+              curl -s "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+                -d chat_id="$TG_CHAT_ID" --data-urlencode "text=$LINK" > /dev/null
+            fi
+          }
 
-      - name: Keep Alive
-        run: Start-Sleep -Seconds 21600
+          start_tunnel
+          END=$((SECONDS + ${HOURS:-5} * 3600))
+          while [ $SECONDS -lt $END ]; do
+            sleep 30
+            if ! pgrep -x xray > /dev/null; then
+              nohup ./xray run -c config.json > xray.log 2>&1 &
+            fi
+            if ! pgrep -x cloudflared > /dev/null; then
+              echo "cloudflared stopped, restarting (the domain will change)"
+              start_tunnel
+            fi
+          done
