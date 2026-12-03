@@ -1,5 +1,3 @@
-# Put this file at: .github/workflows/vpn.yml  (in a PRIVATE repository)
-# Run it from: Actions tab -> "VPN tunnel" -> Run workflow
 name: VPN tunnel
 
 on:
@@ -61,7 +59,21 @@ jobs:
               [ -n "$URL" ] && break
               sleep 2
             done
-            if [ -z "$UR
-              start_tunnel
+            if [ -z "$URL" ]; then
+              echo "Tunnel URL not found"; cat cf.log; return 1
             fi
-          done
+            HOST=${URL#https://}
+            LINK="vless://${UUID}@${HOST}:443?type=ws&security=tls&path=%2Fws&host=${HOST}&sni=${HOST}&fp=chrome&encryption=none#GH-CF"
+            echo "=================== VLESS LINK ==================="
+            echo "$LINK"
+            echo "=================================================="
+          }
+
+          start_tunnel
+          END=$((SECONDS + ${HOURS:-5} * 3600))
+          while [ $SECONDS -lt $END ]; do
+            sleep 30
+            if ! pgrep -x xray > /dev/null; then
+              nohup ./xray run -c config.json > xray.log 2>&1 &
+            fi
+            if ! pgrep -x cloudflared > /dev/null; then
