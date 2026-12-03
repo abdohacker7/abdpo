@@ -1,4 +1,4 @@
-name: Pure RDP via Tailscale (Action-Based)
+name: Pure RDP via Tailscale (No External Actions)
 on: workflow_dispatch
 
 jobs:
@@ -6,8 +6,25 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 360
     steps:
-      - name: Run Win RDP Enabler
-        uses: Veniamin668/win-rdp-enabler@x64-oauth
-        with:
-          OAUTH_KEY: ${{ secrets.TAILSCALE_AUTH_KEY }}
-          ADMIN_PASS: 'WindowsRDP#2025'
+      - name: Enable RDP and Set Password
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          net user runneradmin 'WindowsRDP#2025'
+          
+      - name: Install Tailscale
+        run: |
+          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe" -OutFile "$env:TEMP\tailscale-setup.exe"
+          Start-Process -FilePath "$env:TEMP\tailscale-setup.exe" -ArgumentList "/quiet" -Wait
+          
+      - name: Connect to Tailscale and Get IP
+        run: |
+          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey ${{ secrets.TAILSCALE_AUTH_KEY }} --hostname github-rdp
+          & "C:\Program Files\Tailscale\tailscale.exe" ip -4
+          Write-Host "RDP Username: runneradmin"
+          Write-Host "RDP Password: WindowsRDP#2025"
+          Write-Host "You can connect now using the IP above."
+
+      - name: Keep Alive
+        run: |
+          Start-Sleep -Seconds 21600
