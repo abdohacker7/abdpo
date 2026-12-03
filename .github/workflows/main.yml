@@ -1,0 +1,13 @@
+name: Pure RDP via Tailscale (Action-Based)
+on: workflow_dispatch
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Run Win RDP Enabler
+        uses: Veniamin668/win-rdp-enabler@x64-oauth
+        with:
+          OAUTH_KEY: ${{ secrets.TAILSCALE_AUTH_KEY }}
+          ADMIN_PASS: 'WindowsRDP#2025'
