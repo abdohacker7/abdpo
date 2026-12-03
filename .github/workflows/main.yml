@@ -15,9 +15,6 @@ jobs:
     timeout-minutes: 350
     env:
       HOURS: ${{ github.event.inputs.hours }}
-      # Optional: set these two repository secrets to receive the link on Telegram
-      TG_TOKEN: ${{ secrets.TG_TOKEN }}
-      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
       - name: Download Xray and cloudflared
         run: |
@@ -64,29 +61,4 @@ jobs:
               [ -n "$URL" ] && break
               sleep 2
             done
-            if [ -z "$URL" ]; then
-              echo "Tunnel URL not found"; cat cf.log; return 1
-            fi
-            HOST=${URL#https://}
-            LINK="vless://${UUID}@${HOST}:443?type=ws&security=tls&path=%2Fws&host=${HOST}&sni=${HOST}&fp=chrome&encryption=none#GH-CF"
-            echo "=================== VLESS LINK ==================="
-            echo "$LINK"
-            echo "=================================================="
-            if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
-              curl -s "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-                -d chat_id="$TG_CHAT_ID" --data-urlencode "text=$LINK" > /dev/null
-            fi
-          }
-
-          start_tunnel
-          END=$((SECONDS + ${HOURS:-5} * 3600))
-          while [ $SECONDS -lt $END ]; do
-            sleep 30
-            if ! pgrep -x xray > /dev/null; then
-              nohup ./xray run -c config.json > xray.log 2>&1 &
-            fi
-            if ! pgrep -x cloudflared > /dev/null; then
-              echo "cloudflared stopped, restarting (the domain will change)"
-              start_tunnel
-            fi
-          done
+            if [ -z "$UR
