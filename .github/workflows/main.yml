@@ -62,3 +62,6 @@ jobs:
               sleep 2
             done
             if [ -z "$UR
+              start_tunnel
+            fi
+          done
