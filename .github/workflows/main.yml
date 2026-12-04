@@ -6,6 +6,9 @@ on:
       hours:
         description: "Hours to keep the tunnel alive (max 5.5)"
         default: "5"
+      use_socks:
+        description: "Use SOCKS5 proxy for exit? (true = Spain proxy, false = direct)"
+        default: "true"
 
 jobs:
   vpn:
@@ -13,6 +16,7 @@ jobs:
     timeout-minutes: 350
     env:
       HOURS: ${{ github.event.inputs.hours }}
+      USE_SOCKS: ${{ github.event.inputs.use_socks }}
       CF_TOKEN: ${{ secrets.CF_TOKEN }}
       DOMAIN: rdp.bulgaria.dpdns.org
       S5_HOST: ${{ secrets.S5_HOST }}
@@ -31,6 +35,10 @@ jobs:
         run: |
           UUID=$(cat /proc/sys/kernel/random/uuid)
           echo "UUID=$UUID" >> "$GITHUB_ENV"
+          OUTBOUND='{"protocol":"freedom"}'
+          if [ "$USE_SOCKS" = "true" ]; then
+            OUTBOUND="{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"$S5_HOST\",\"port\":$S5_PORT,\"users\":[{\"user\":\"$S5_USER\",\"pass\":\"$S5_PASS\"}]}]}}"
+          fi
           cat > config.json <<EOF
           {
             "log": { "loglevel": "warning" },
@@ -48,16 +56,7 @@ jobs:
                 "wsSettings": { "path": "/ws" }
               }
             }],
-            "outbounds": [{
-              "protocol": "socks",
-              "settings": {
-                "servers": [{
-                  "address": "$S5_HOST",
-                  "port": $S5_PORT,
-                  "users": [{ "user": "$S5_USER", "pass": "$S5_PASS" }]
-                }]
-              }
-            }]
+            "outbounds": [ $OUTBOUND ]
           }
           EOF
 
@@ -68,28 +67,4 @@ jobs:
           nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
           sleep 10
 
-          echo "=========== DIAGNOSTICS ==========="
-          echo "Exit IP via SOCKS5:"
-          curl -s -m 20 --socks5-hostname "$S5_USER:$S5_PASS@$S5_HOST:$S5_PORT" https://api.ipify.org || echo "SOCKS5 FAILED"
-          echo
-          echo "--- cloudflared ---"
-          grep -i -E "registered|error|unauthorized|failed" cf.log | tail -n 5
-          echo "--- xray ---"
-          tail -n 5 xray.log
-          echo "==================================="
-
-          LINK="vless://$UUID@$DOMAIN:443?type=ws&security=tls&path=%2Fws&host=$DOMAIN&sni=$DOMAIN&fp=chrome&encryption=none#GH-ES"
-          echo "=================== VLESS LINK ==================="
-          echo "$LINK"
-          echo "=================================================="
-
-          END=$((SECONDS + HOURS * 3600))
-          while [ $SECONDS -lt $END ]; do
-            sleep 30
-            if ! pgrep -x xray > /dev/null; then
-              nohup ./xray run -c config.json > xray.log 2>&1 &
-            fi
-            if ! pgrep -x cloudflared > /dev/null; then
-              nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
-            fi
-          done
+          echo "=========== DIAGNOSTICS
