@@ -26,15 +26,15 @@ jobs:
     steps:
       - name: Download
         run: |
-          curl -sSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          B=https://github.com
+          curl -sSL -o xray.zip $B/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           unzip -q xray.zip xray
-          curl -sSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          curl -sSL -o cloudflared $B/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x xray cloudflared
 
       - name: Config
         run: |
           UUID=$(cat /proc/sys/kernel/random/uuid)
           echo "UUID=$UUID" >> "$GITHUB_ENV"
-          OUT='{"protocol":"freedom"}'
-          if [ "$USE_SOCKS" = "true" ]; then
-            OUT="{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"$S5_HOST\",\"port\":$S5_PORT,\"users\":[{\"user\":\"$S5_USER\",\"pass\":\"$S5
+          echo '{ "protocol": "freedom" }' > out_direct.json
+          cat > out_socks.json <<EOF
