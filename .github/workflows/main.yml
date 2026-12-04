@@ -15,6 +15,10 @@ jobs:
       HOURS: ${{ github.event.inputs.hours }}
       CF_TOKEN: ${{ secrets.CF_TOKEN }}
       DOMAIN: rdp.bulgaria.dpdns.org
+      S5_HOST: ${{ secrets.S5_HOST }}
+      S5_PORT: ${{ secrets.S5_PORT }}
+      S5_USER: ${{ secrets.S5_USER }}
+      S5_PASS: ${{ secrets.S5_PASS }}
     steps:
       - name: Download Xray and cloudflared
         run: |
@@ -43,7 +47,16 @@ jobs:
                 "wsSettings": { "path": "/ws" }
               }
             }],
-            "outbounds": [{ "protocol": "freedom" }]
+            "outbounds": [{
+              "protocol": "socks",
+              "settings": {
+                "servers": [{
+                  "address": "$S5_HOST",
+                  "port": $S5_PORT,
+                  "users": [{ "user": "$S5_USER", "pass": "$S5_PASS" }]
+                }]
+              }
+            }]
           }
           EOF
 
@@ -54,7 +67,7 @@ jobs:
           nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
           sleep 8
 
-          LINK="vless://$UUID@$DOMAIN:443?type=ws&security=tls&path=%2Fws&host=$DOMAIN&sni=$DOMAIN&fp=chrome&encryption=none#GH-CF"
+          LINK="vless://$UUID@$DOMAIN:443?type=ws&security=tls&path=%2Fws&host=$DOMAIN&sni=$DOMAIN&fp=chrome&encryption=none#GH-ES"
           echo "=================== VLESS LINK ==================="
           echo "$LINK"
           echo "=================================================="
