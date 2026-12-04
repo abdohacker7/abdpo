@@ -33,6 +33,7 @@ jobs:
           echo "UUID=$UUID" >> "$GITHUB_ENV"
           cat > config.json <<EOF
           {
+            "log": { "loglevel": "warning" },
             "inbounds": [{
               "listen": "127.0.0.1",
               "port": 8080,
@@ -65,7 +66,17 @@ jobs:
           nohup ./xray run -c config.json > xray.log 2>&1 &
           sleep 2
           nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
-          sleep 8
+          sleep 10
+
+          echo "=========== DIAGNOSTICS ==========="
+          echo "Exit IP via SOCKS5:"
+          curl -s -m 20 --socks5-hostname "$S5_USER:$S5_PASS@$S5_HOST:$S5_PORT" https://api.ipify.org || echo "SOCKS5 FAILED"
+          echo
+          echo "--- cloudflared ---"
+          grep -i -E "registered|error|unauthorized|failed" cf.log | tail -n 5
+          echo "--- xray ---"
+          tail -n 5 xray.log
+          echo "==================================="
 
           LINK="vless://$UUID@$DOMAIN:443?type=ws&security=tls&path=%2Fws&host=$DOMAIN&sni=$DOMAIN&fp=chrome&encryption=none#GH-ES"
           echo "=================== VLESS LINK ==================="
