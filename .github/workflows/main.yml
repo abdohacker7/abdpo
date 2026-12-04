@@ -38,7 +38,7 @@ jobs:
           echo "UUID=$UUID" >> "$GITHUB_ENV"
           echo '{ "protocol": "freedom" }' > out_direct.json
           cat > out_socks.json <<EOF
-	      {
+          {
             "protocol": "socks",
             "settings": {
               "servers": [{
