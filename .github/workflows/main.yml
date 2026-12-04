@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       hours:
-        description: "Hours to keep the tunnel alive (max 5.5)"
+        description: "Hours (max 5.5)"
         default: "5"
       use_socks:
-        description: "Use SOCKS5 proxy for exit? (true = Spain proxy, false = direct)"
+        description: "true = SOCKS5, false = direct"
         default: "true"
 
 jobs:
@@ -24,47 +24,17 @@ jobs:
       S5_USER: ${{ secrets.S5_USER }}
       S5_PASS: ${{ secrets.S5_PASS }}
     steps:
-      - name: Download Xray and cloudflared
+      - name: Download
         run: |
           curl -sSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
           unzip -q xray.zip xray
           curl -sSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x xray cloudflared
 
-      - name: Write Xray config
+      - name: Config
         run: |
           UUID=$(cat /proc/sys/kernel/random/uuid)
           echo "UUID=$UUID" >> "$GITHUB_ENV"
-          OUTBOUND='{"protocol":"freedom"}'
+          OUT='{"protocol":"freedom"}'
           if [ "$USE_SOCKS" = "true" ]; then
-            OUTBOUND="{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"$S5_HOST\",\"port\":$S5_PORT,\"users\":[{\"user\":\"$S5_USER\",\"pass\":\"$S5_PASS\"}]}]}}"
-          fi
-          cat > config.json <<EOF
-          {
-            "log": { "loglevel": "warning" },
-            "inbounds": [{
-              "listen": "127.0.0.1",
-              "port": 8080,
-              "protocol": "vless",
-              "settings": {
-                "clients": [{ "id": "$UUID" }],
-                "decryption": "none"
-              },
-              "streamSettings": {
-                "network": "ws",
-                "security": "none",
-                "wsSettings": { "path": "/ws" }
-              }
-            }],
-            "outbounds": [ $OUTBOUND ]
-          }
-          EOF
-
-      - name: Start tunnel and keep alive
-        run: |
-          nohup ./xray run -c config.json > xray.log 2>&1 &
-          sleep 2
-          nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
-          sleep 10
-
-          echo "=========== DIAGNOSTICS
+            OUT="{\"protocol\":\"socks\",\"settings\":{\"servers\":[{\"address\":\"$S5_HOST\",\"port\":$S5_PORT,\"users\":[{\"user\":\"$S5_USER\",\"pass\":\"$S5
