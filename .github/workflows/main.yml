@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 350
     env:
       HOURS: ${{ github.event.inputs.hours }}
+      CF_TOKEN: ${{ secrets.CF_TOKEN }}
+      DOMAIN: rdp.bulgaria.dpdns.org
     steps:
       - name: Download Xray and cloudflared
         run: |
@@ -49,27 +51,14 @@ jobs:
         run: |
           nohup ./xray run -c config.json > xray.log 2>&1 &
           sleep 2
+          nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
+          sleep 8
 
-          start_tunnel() {
-            : > cf.log
-            nohup ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate > cf.log 2>&1 &
-            URL=""
-            for i in $(seq 1 40); do
-              URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' cf.log | head -1 || true)
-              [ -n "$URL" ] && break
-              sleep 2
-            done
-            if [ -z "$URL" ]; then
-              echo "Tunnel URL not found"; cat cf.log; return 1
-            fi
-            HOST=$(echo "$URL" | sed 's|https://||')
-            LINK="vless://$UUID@$HOST:443?type=ws&security=tls&path=%2Fws&host=$HOST&sni=$HOST&fp=chrome&encryption=none#GH-CF"
-            echo "=================== VLESS LINK ==================="
-            echo "$LINK"
-            echo "=================================================="
-          }
+          LINK="vless://$UUID@$DOMAIN:443?type=ws&security=tls&path=%2Fws&host=$DOMAIN&sni=$DOMAIN&fp=chrome&encryption=none#GH-CF"
+          echo "=================== VLESS LINK ==================="
+          echo "$LINK"
+          echo "=================================================="
 
-          start_tunnel
           END=$((SECONDS + HOURS * 3600))
           while [ $SECONDS -lt $END ]; do
             sleep 30
@@ -77,7 +66,6 @@ jobs:
               nohup ./xray run -c config.json > xray.log 2>&1 &
             fi
             if ! pgrep -x cloudflared > /dev/null; then
-              echo "cloudflared stopped, restarting"
-              start_tunnel
+              nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
             fi
           done
