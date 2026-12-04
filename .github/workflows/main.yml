@@ -38,3 +38,66 @@ jobs:
           echo "UUID=$UUID" >> "$GITHUB_ENV"
           echo '{ "protocol": "freedom" }' > out_direct.json
           cat > out_socks.json <<EOF
+	  {
+            "protocol": "socks",
+            "settings": {
+              "servers": [{
+                "address": "$S5_HOST",
+                "port": $S5_PORT,
+                "users": [{
+                  "user": "$S5_USER",
+                  "pass": "$S5_PASS"
+                }]
+              }]
+            }
+          }
+          EOF
+          cp out_direct.json out.json
+          [ "$USE_SOCKS" = "true" ] && cp out_socks.json out.json
+          OUT=$(cat out.json)
+          cat > config.json <<EOF
+          {
+            "log": { "loglevel": "warning" },
+            "inbounds": [{
+              "listen": "127.0.0.1",
+              "port": 8080,
+              "protocol": "vless",
+              "settings": {
+                "clients": [{ "id": "$UUID" }],
+                "decryption": "none"
+              },
+              "streamSettings": {
+                "network": "ws",
+                "security": "none",
+                "wsSettings": { "path": "/ws" }
+              }
+            }],
+            "outbounds": [ $OUT ]
+          }
+          EOF
+
+      - name: Start
+        run: |
+          nohup ./xray run -c config.json > xray.log 2>&1 &
+          sleep 2
+          nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
+          sleep 10
+          echo "--- DIAG ---"
+          curl -s -m 15 https://api.ipify.org || echo "direct failed"
+          echo
+          P="socks5h://$S5_USER:$S5_PASS@$S5_HOST:$S5_PORT"
+          if [ "$USE_SOCKS" = "true" ]; then
+            curl -sS -m 20 -x "$P" https://api.ipify.org 2>&1 | tail -n 2
+            echo
+          fi
+          grep -i -E "registered|unauthorized" cf.log | tail -n 2
+          echo "--- LINK ---"
+          Q="type=ws&security=tls&path=%2Fws&host=$DOMAIN&sni=$DOMAIN"
+          echo "vless://$UUID@$DOMAIN:443?$Q&fp=chrome&encryption=none#GH-ES"
+          echo "--- END ---"
+          END=$((SECONDS + HOURS * 3600))
+          while [ $SECONDS -lt $END ]; do
+            sleep 30
+            pgrep -x xray > /dev/null || nohup ./xray run -c config.json > xray.log 2>&1 &
+            pgrep -x cloudflared > /dev/null || nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
+          done
