@@ -90,7 +90,12 @@ jobs:
           echo
           
           if [ "$USE_SOCKS" = "true" ]; then
-            curl -sS -m 20 -x "socks5h://$S5_HOST:$S5_PORT" https://api.ipify.org 2>&1 | tail -n 2
+            # تنظيف المتغيرات من أي مسافات أو كلمات إضافية
+            CLEAN_HOST=$(echo "$S5_HOST" | tr -d '[:space:]' | sed 's|socks5://||g')
+            CLEAN_PORT=$(echo "$S5_PORT" | tr -d '[:space:]')
+            
+            # اختبار البروكسي
+            curl -sS -m 20 -x "socks5h://$CLEAN_HOST:$CLEAN_PORT" https://api.ipify.org 2>&1 | tail -n 2
             echo
           fi
           
