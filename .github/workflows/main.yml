@@ -108,3 +108,4 @@ jobs:
             sleep 30
             pgrep -x xray > /dev/null || nohup ./xray run -c config.json > xray.log 2>&1 &
             pgrep -x cloudflared > /dev/null || nohup ./cloudflared tunnel --no-autoupdate run --token "$CF_TOKEN" > cf.log 2>&1 &
+          done
